@@ -1,15 +1,19 @@
-const CACHE='argus-lab-shell-v2';
-const ART='argus-lab-art-v1';
-const SHELL=['./index.html','./database-loader.js?v=1','./manifest.webmanifest'];
+const CACHE='argus-lab-shell-v3';
+const ART='argus-lab-art-v3';
+const DATA='argus-lab-data-v1';
+const SHELL=['./index.html','./database-loader.js?v=3','./manifest.webmanifest'];
+const ICONS=['./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
+  // Required app files must all succeed. Existing repository icons are optional for installation.
   await cache.addAll(SHELL.map(url=>new Request(new URL(url,self.registration.scope),{cache:'reload'})));
+  await Promise.allSettled(ICONS.map(url=>cache.add(new Request(new URL(url,self.registration.scope),{cache:'reload'}))));
   await self.skipWaiting();
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   const keys=await caches.keys();
   // Preserve last-known-good data across shell upgrades; migrate on successful remote fetch.
-  await Promise.all(keys.filter(k=>(k.startsWith('argus-lab-shell-')&&k!==CACHE)||(k.startsWith('argus-lab-art-')&&k!==ART)).map(k=>caches.delete(k)));
+  await Promise.all(keys.filter(k=>((k.startsWith('argus-lab-shell-')||k.startsWith('argus-lab-full-core-'))&&k!==CACHE)||(k.startsWith('argus-lab-art-')&&k!==ART)).map(k=>caches.delete(k)));
   await self.clients.claim();
 })()));
 self.addEventListener('fetch',e=>{
