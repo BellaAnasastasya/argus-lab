@@ -13,7 +13,7 @@
 
 
 </main>
-<script src="./database-loader.js?v=3"></script><script>(async function(){
+<script src="./database-loader.js?v=5"></script><script>(async function(){
 const byId=s=>document.getElementById(s);
 try{
 for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
@@ -22,13 +22,13 @@ document.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key))e.preventDefault()});
 const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 'use strict';
-const names={
+const names={'golden-staff':'Pengulangan efek hit',
  'swift-boots':'Kecepatan serang','tough-boots':'Magic DEF · anti-CC','warrior-boots':'Tahan serangan fisik',
  'corrosion-scythe':'Slow · kejar target','demon-hunter-sword':'Kikis HP tinggi','haass-claws':'Crit · lifesteal','windtalker':'Kecepatan · crit','great-dragon-spear':'Kejar saat ulti','sea-halberd':'Tekan heal & shield','blade-of-despair':'Damage penyelesaian','malefic-roar':'Penetrasi armor','berserkers-fury':'Crit · pemicu pasif','rose-gold-meteor':'Shield saat kritis','hunter-strike':'Penetrasi · mobilitas','immortality':'Kesempatan kedua'
 };
 // References and assumptions in README. Only fill missing values.
-const defaults={'swift-boots':{movementSpeed:40,attackSpeedPct:15},'corrosion-scythe':{physicalAttack:30,attackSpeedPct:30,movementSpeedPct:5},'demon-hunter-sword':{physicalAttack:35,attackSpeedPct:20}};
-const groups=[['marksman','assassin','fighter'],['swift','fatal','agility','rupture','firmness'],['weapon-master','master-assassin','bargain-hunter','pull-yourself-together'],['quantum-charge','weakness-finder','war-cry','killing-spree'],['inspire','sprint','purify','flicker']];
+const defaults={'golden-staff':{physicalAttack:55,attackSpeedPct:15},'swift-boots':{movementSpeed:40,attackSpeedPct:15},'corrosion-scythe':{physicalAttack:30,attackSpeedPct:30,movementSpeedPct:5},'demon-hunter-sword':{physicalAttack:35,attackSpeedPct:20}};
+const groups=[['marksman','assassin','fighter'],['swift','fatal','agility','rupture','firmness'],['weapon-master','master-assassin','bargain-hunter','pull-yourself-together'],['quantum-charge','weakness-finder','war-cry','killing-spree'],['inspire','petrify','sprint','purify','flicker']];
 function verify(c){
  const err=n=>{throw Error('Core tidak lengkap: '+n)};
  for(const k of ['item','emblem','spell'])if(!c.hero.patch||c[k].patch!==c.hero.patch||c[k].season!==c.hero.season)err('patch');
@@ -41,7 +41,7 @@ function plan(c,enemy,ally=[],sold=false){
  const H=c.hero.heroes,I=c.item.items,T=c.emblem.talents,E=c.emblem.emblems;
  const rows=enemy.map(n=>H[n]),cnt=f=>rows.filter(f).length,N=rows.length||1,avg=f=>rows.reduce((s,x)=>s+(f(x)||0),0)/N;
  const hard=h=>h.controlProfile.some(x=>x.purifiable===true&&!['slow','suppress','suppression'].includes(x.type));
- const lock=h=>h.controlProfile.some(x=>['suppress','suppression'].includes(x.type))||h===H.Kaja;
+ const lock=h=>h.controlProfile.some(x=>['suppress','suppression'].includes(x.type))||h.controlProfile.some(x=>x.type==='area_lock'&&!x.purifiable);
  const healer=h=>h.mechanics.healing?.some(k=>['ally_heal','team_heal'].includes(k));
  const thick=h=>h.durabilityProfile.hp>=2, mobile=h=>h.mobility>=3||h.escape>=3;
  const slow=cnt(h=>h.cc.includes('slow')),cc=cnt(hard),locks=cnt(lock),tank=cnt(thick),speed=cnt(mobile),aa=cnt(h=>h.damageProfile.basicAttackDps>=2),magic=cnt(h=>h.damageProfile.types?.includes('magic')),burst=cnt(h=>h.burst>=3),poke=cnt(h=>h.poke>=2),sustain=cnt(h=>healer(h)||h.mechanics.healing?.includes('self_sustain')||h.durabilityProfile.shield>=2);
@@ -49,66 +49,119 @@ function plan(c,enemy,ally=[],sold=false){
  const targets=enemy.slice().sort((a,b)=>priority(H[b])-priority(H[a]));
  function priority(h){return (healer(h)?4:0)+(/marksman|mage/i.test(h.role)?3:0)+(h.burst||0)-h.durabilityProfile.hp-h.escape*.5}
  const target=targets[0],setup=ally.find(n=>H[n].setup>=2||H[n].interrupt>=3);
- const pick=o=>Object.keys(o).sort((a,b)=>o[b]-o[a])[0];
- const spell=pick({inspire:3.5+tank*.6+aa*.25,sprint:kite*4+slow*.42,purify:cc*1.27+burst*.21-locks*.5,flicker:locks*2.7+speed*.7+poke*.35});
- const boot=pick({'swift-boots':3.55+tank*.25,'tough-boots':magic*.68+cc*.66+slow*.13,'warrior-boots':aa*1.85+cnt(h=>h.damageProfile.types?.includes('physical'))*.22});
- const earlyBoot=boot!=='swift-boots'||kite>=.58||locks>0;
- const emblem=pick({marksman:3+1.05*tank+.45*aa,assassin:1.9+poke*.75+speed*.62+(heavy?0:.45),fighter:burst*.83+cc*.44+locks*.65+magic*.28});
- const talents=[pick({swift:2.5+tank*.44,fatal:2.25+aa*.5,agility:kite*3.85,rupture:1.3+burst*.52+(emblem==='assassin'?1:0),firmness:cc*.58+burst*.46}),
- pick({'weapon-master':3+tank*.6,'master-assassin':1.3+speed*.55+poke*.58,'bargain-hunter':1+aa*.7+burst*.4,'pull-yourself-together':(spell==='purify'||spell==='flicker'?2:0)+cc*.48+locks*.6}),
- pick({'war-cry':3+.75*tank,'weakness-finder':.5+aa*1.32+speed*.32,'quantum-charge':kite*4.7+slow*.18,'killing-spree':burst*.8+poke*.65+locks*.55})];
- const base={};function add(o,src){for(const [k,v] of Object.entries(src))if(Number.isFinite(v))o[k]=(o[k]||0)+v}
- add(base,E[emblem].maxLevelStats);talents.forEach(id=>add(base,T[id].parameters));
- const price=id=>Math.round(I[id].gold*(base.priceMultiplierPct||100)/100);
- const stats={},params={};for(const id of Object.keys(names)){stats[id]={...defaults[id],...I[id].stats};params[id]=I[id].effectParameters||{}}
- const armor=rows.length?42+avg(h=>h.durabilityProfile.hp)*32:68,health=4200+avg(h=>h.durabilityProfile.hp)*1350;
- function evaluate(ids){
-  const s={...base},has=id=>ids.includes(id),val=k=>s[k]||0;
-  for(const id of ids)add(s,stats[id]);
-  const crit=cap(.30+val('critChancePct')/100),extra=(val('physicalAttack')+val('adaptiveAttack'))*(1+val('attackBonusPct')/100),atk=200+extra;
-  const sc=has('corrosion-scythe'),dhs=has('demon-hunter-sword'),gds=has('great-dragon-spear');
-  const move=val('movementSpeed')/250+val('movementSpeedPct')/100+(gds?(params['great-dragon-spear'].movementSpeedBonusPct||0)/180:0);
-  const pen=(has('malefic-roar')?params['malefic-roar'].basePhysicalPenetrationPct||0:0)/100;
-  const factor=ignore=>120/(120+Math.max(0,armor*(1-pen)*(1-val('adaptivePenetrationPct')/100)*(1-ignore)-val('adaptivePenetration')-val('physicalPenetration')));
-  const time=4*cap(.91-.39*kite-.045*cc-.09*locks+move*(.25+.65*kite)+(sc?.14*kite:0)+(spell==='sprint'?.18:spell==='purify'?.05*cc:spell==='flicker'?.1:0)+(val('resiliencePct')*.0015*cc)+(talents[2]==='quantum-charge'?.09:talents[2]==='weakness-finder'?.07:0),.28,1);
-  const speedBonus=val('attackSpeedPct')+22.5+(sc?13:0)+(has('haass-claws')?(params['haass-claws'].attackSpeedBonusPct||0)*crit:0);
-  const hits=time*Math.min(3,1.05*(1+speedBonus/100));
-  const slashes=hits*crit+cap(crit+.4);
-  const onhit=(sc?(params['corrosion-scythe'].bonusDamageBase??80):0)+(dhs?health*(heavy?.50:.35)*(params['demon-hunter-sword'].currentHpPct??8)/100:0);
-  const bonus=(1+val('damageBonusPct')/100*.55+val('isolatedDamagePct')/100*.45);
-  const damage=((hits*(atk+onhit)+130+.8*atk+onhit)*factor(0)+slashes*(90+.25*atk)*factor(.3))*bonus;
-  const recovery=(slashes*140+hits*atk*factor(0)*(val('lifestealPct')+val('hybridLifestealPct'))/100)*(cnt(h=>h.antihealProfile?.innate)?.6:1);
-  const utility=(has('sea-halberd')?sustain*.045:0)+(has('rose-gold-meteor')?burst*.035+magic*.019:0)+(has('immortality')?.045*(burst+locks):0)+(has('malefic-roar')?.03*tank:0);
-  const entry=(125+.6*extra+130+.8*atk+atk+onhit)*factor(0)+(crit+cap(crit+.4))*(90+.25*atk)*factor(.3);
-  const quick=cap(.16+.06*burst+.05*cc+.14*kite-.08*tank,.12,.72);
-  const score=((1-quick)*damage+quick*entry*3.2+recovery*.42+atk*crit*2.6)*(1+utility);
-  return {score,crit,hits,slashes,time,damage};
+ const sc='corrosion-scythe',dh='demon-hunter-sword',gs='golden-staff',ha='haass-claws',wt='windtalker',bf='berserkers-fury',gd='great-dragon-spear',sea='sea-halberd',mr='malefic-roar';
+ const stats={},params={};
+ for(const id of Object.keys(names)){stats[id]={...defaults[id],...I[id].stats};params[id]=I[id].effectParameters||{}}
+ const anti=cnt(h=>h.antihealProfile?.innate)>0,front=rows.length?avg(h=>h.durabilityProfile.hp):1;
+ // Distinguish offensive control from self-cleanse. Tactical weights are estimates.
+ const removable=enemy.filter(n=>hard(H[n])&&H[n].interrupt>=2);
+ const pins=targets.filter(n=>['Gord','Pharsa','Claude','Ixia'].includes(n));
+ const divers=targets.filter(n=>H[n].access>=2&&H[n].mobility>=2&&H[n].burst>=2&&/assassin/i.test(H[n].role)&&! /marksman/i.test(H[n].role));
+ const pin=pins[0]||divers[0],massCC=cc>=4&&removable.length>=3;
+ const spells=['inspire',...(pins.length||divers.length>=2?['petrify']:[]),...(massCC?['purify']:[]),...(slow>=3&&kite>=.62||speed>=3?['sprint']:[]),...(locks&&poke>=2||locks>=2?['flicker']:[])];
+ const tactical={inspire:1,petrify:1.055+.052*Math.min(2,pins.length)+.035*Math.min(2,divers.length),purify:1+.025*(cc-2),sprint:1+.018*Math.min(4,slow),flicker:1+.065*locks};
+ const boots=['swift-boots','tough-boots','warrior-boots'];
+ const merge=(s,o)=>{for(const k in o)if(Number.isFinite(o[k]))s[k]=(s[k]||0)+o[k]};
+ const prepare=(emblem,talents,spell)=>{
+  const base={};merge(base,E[emblem].maxLevelStats);
+  for(const id of talents)merge(base,T[id].parameters);
+  return {emblem,talents,spell,base,price:id=>Math.round(I[id].gold*(base.priceMultiplierPct||100)/100)}
+ };
+ // Comparisons use fixed references at each phase; no exact enemy inventory assumed.
+ function sim(cfg,ids,phase){
+  const {spell,base,talents}=cfg,s={...base},has=n=>ids.includes(n),v=k=>s[k]||0;
+  for(const id of ids)merge(s,stats[id]);
+  const early=phase===0,late=phase===2,staff=has(gs),trinity=staff&&has(dh)&&has(sc);
+  const atk=[112,165,200][phase]+(v('physicalAttack')+v('adaptiveAttack'))*(1+v('attackBonusPct')/100);
+  const crit=cap(.30+(staff?0:v('critChancePct')/100)),over=staff?0:Math.max(0,v('critChancePct')-70);
+  const armor=[22,33,42][phase]+[8,18,32][phase]*front;
+  const pen=has(mr)?(params[mr].basePhysicalPenetrationPct??30)/100:0;
+  const mit=k=>120/(120+Math.max(0,armor*(1-pen)*(1-v('adaptivePenetrationPct')/100)*k-v('adaptivePenetration')-v('physicalPenetration')));
+  const f=mit(1),p=mit(.70),span=early?3:4,threat=early?.43:1;
+  const move=v('movementSpeed')/260+v('movementSpeedPct')/100+(has(gd)&&!early?(params[gd].movementSpeedBonusPct||0)/220:0);
+  const protect=has('tough-boots')?Math.min(.13,(params['tough-boots'].resiliencePct||0)*cc*.00065):0;
+  const access=cap(.89-threat*(.26*kite+.055*cc+.08*locks)+move*(.27+.38*kite)+protect*threat+(has(sc)?.10*kite:0)+(talents[2]==='quantum-charge'?.036*kite:talents[2]==='weakness-finder'?.055*kite:0)+(spell==='petrify'?.16:spell==='sprint'?.28:spell==='purify'?.065*cc:spell==='flicker'?.22:0)*threat,.32,1);
+  const time=span*access;
+  const hp=([2600,3700,4450][phase]+front*[420,900,1370][phase])*(heavy&&!early?.95:early?.55:.61);
+  const proc=has(sc)?params[sc].bonusDamageBase??80:0,drain=has(dh)?(params[dh].currentHpPct??8)/100:0;
+  const mult=1+v('isolatedDamagePct')/100*(early?.60:Math.max(.08,.38-.07*tank-.04*cc))+(has(sea)&&heavy?.04:0);
+  let slash=cap(crit+.40),hits=0,clock=.22,life=0,extra=0;
+  let damage=((130+.8*atk+proc+drain*hp)*f+slash*(90+.25*atk)*p)*mult;
+  // Fractional final attack averages over starting animation offsets.
+  while(clock<time&&hits<20){
+   const as=v('attackSpeedPct')+(staff?v('critChancePct'):0)+(clock<3?30:0)+(has(sc)?6*Math.min(5,hits):0)+(staff&&hits>=2?80*(1-crit)/3:0)+(has(ha)?(params[ha].attackSpeedBonusPct??20)*(1-Math.pow(1-crit,Math.min(3,hits))):0);
+   const inspire=spell==='inspire'&&hits<8;
+   const rate=Math.min(inspire?5:3,[.90,1,1.05][phase]*(1+as/100)*(inspire?(early?1.12:1.30):1));
+   const count=Math.min(1,(time-clock)*rate);
+   const effects=count*(1+(staff&&hits>=2?2*(1-crit)/3:0));
+   const current=Math.max(0,hp-damage);
+   const basic=(atk*count+(proc+drain*current)*effects)*f;
+   const demonic=count*crit*(90+.25*atk)*p;
+   const boost=mult+(hits>=2?v('damageBonusPct')/100:0);
+   damage+=(basic+demonic)*boost;life+=basic*(v('lifestealPct')+v('hybridLifestealPct'))/100;
+   slash+=count*crit;extra+=effects-count;hits+=count;clock+=1/rate;
+  }
+  const heal=slash*140*(anti?.6:1),recovery=Math.min([800,1550,2100][phase],heal+life*(anti?.6:1));
+  const defense=(v('hybridDefense')+v('physicalDefense')*aa/N+v('magicDefense')*magic/N)*.002;
+  const utility=1+defense+(has(sea)?Math.min(.15,.026*sustain):0)+(has('rose-gold-meteor')?.018*(burst+magic):0)+(has('immortality')?.036*(burst+locks):0)+(has(mr)?.018*tank:0)+(talents[2]==='weakness-finder'?.012*aa:talents[2]==='killing-spree'?.013*burst:0)+(talents[1]==='pull-yourself-together'?.008:0);
+  const laneSustain=early&&has(ha)?1+.045*poke+.022*burst:1;
+  const passiveShare=slash*(90+.25*atk)*p;
+  const score=(.82*damage+.18*passiveShare*4+recovery*(early?.95:.48))*utility*laneSustain*(early&&talents[1]==='bargain-hunter'?100/(v('priceMultiplierPct')||100):1)*(1-over*.002);
+  return {score,crit,time,hits,slashes:slash,heal,damage,trinity,extra};
  }
- const pool=Object.keys(names).filter(id=>!id.endsWith('-boots')&&id!=='immortality').filter(x=>x!=='sea-halberd'||sustain>0);
- let best=-1,win;
- function search(a,k){
-  if(a.length===5){if(needSea&&!a.includes('sea-halberd'))return;
-   const r=evaluate([...a,boot]);if(r.score>best){best=r.score;win=a}return}
-  for(let i=k;i<=pool.length-5+a.length;i++)search([...a,pool[i]],i+1)
+ const trios=[[sc,dh,gs],[ha,wt,bf],[ha,wt,gd],[ha,sc,bf],[ha,sc,wt],[ha,dh,sc],[ha,dh,bf],[ha,dh,wt],[ha,gd,bf]];
+ const candidates=[];
+ for(const em of groups[0])for(const t1 of groups[1])for(const t2 of groups[2])for(const t3 of groups[3])for(const sp of spells){
+  const cfg=prepare(em,[t1,t2,t3],sp);
+  const rank=sim(cfg,[ha],0).score*.36+sim(cfg,[ha,sc,bf],1).score*.34+sim(cfg,[sc,dh,gs],1).score*.30;
+  candidates.push({cfg,rank});
  }
- search([],0);
- const order=earlyBoot?[boot]:[],remaining=win.slice();
- while(remaining.length){
-  const before=evaluate(order).score;
-  const first=remaining.length===5;
-  const gain=id=>{
-    const lane={'haass-claws':1+.20*poke+.11*burst,'corrosion-scythe':.82+.55*kite,'windtalker':1.13,'demon-hunter-sword':heavy?1.23:.70,'blade-of-despair':.66,'malefic-roar':.6,'sea-halberd':needSea?1.3:.75};
-    return (evaluate([...order,id]).score-before)/price(id)*(first?(lane[id]??.88):1)
-  };
-  const id=remaining.length===4&&needSea&&remaining.includes('sea-halberd')?'sea-halberd':remaining.sort((a,b)=>gain(b)-gain(a))[0];
-  remaining.splice(remaining.indexOf(id),1);order.push(id);if(first&&!earlyBoot)order.push(boot)
+ candidates.sort((a,b)=>b.rank-a.rank);
+ const shortlist=[];
+ for(const em of groups[0])for(const sp of spells)shortlist.push(...candidates.filter(x=>x.cfg.emblem===em&&x.cfg.spell===sp).slice(0,2));
+ const paths=[];
+ for(const {cfg} of shortlist)for(const trio of trios){
+  const order=[],rest=trio.slice();let early=0;
+  // Value each completed purchase against its cost, not just the full six slots.
+  while(rest.length){
+   const stage=order.length===2?1:0,before=sim(cfg,order,stage).score;
+   const opts=rest.filter(id=>id!==gs||rest.length===1).map(id=>({id,gain:(sim(cfg,[...order,id],stage).score-before)/cfg.price(id)*(id===sc&&kite>.6?1.12:1)}));
+   const id=opts.sort((a,b)=>b.gain-a.gain)[0].id;
+   order.push(id);rest.splice(rest.indexOf(id),1);
+   if(order.length<=2)early+=sim(cfg,order,0).score/(order.reduce((v,x)=>v+cfg.price(x),0)/2200)*(order.length===1?.62:.38);
+  }
+  for(const boot of boots){
+   const first=sim(cfg,[boot],0).score,firstItem=sim(cfg,[order[0]],0).score,zero=sim(cfg,[],0).score;
+   const urgent=boot==='tough-boots'&&cc>=4&&magic>=2||boot==='warrior-boots'&&aa>=3;
+   const earlyBoot=urgent||kite>=.65&&(first-zero)/cfg.price(boot)>(firstItem-zero)/cfg.price(order[0])*1.6;
+   const prefix=earlyBoot?[boot,...order]:[order[0],boot,...order.slice(1)];
+   const mid=sim(cfg,prefix,1),safety=boot==='tough-boots'?cc*.010+magic*.008:boot==='warrior-boots'?aa*.034:0;
+   const value=(.35*early/1400+.40*mid.score/4200+.25*sim(cfg,prefix,2).score/6000)*(1+safety)*tactical[cfg.spell]*(mid.trinity&&heavy?1+.052*tank:1)*(earlyBoot?1+Math.min(.025,(first-zero)/15000):1);
+   paths.push({cfg,prefix,boot,earlyBoot,value,mid});
+  }
  }
- const five=order.filter(x=>x!==boot),late=[...pool,'immortality'].filter(x=>!five.includes(x)).sort((a,b)=>evaluate([...five,b]).score-evaluate([...five,a]).score)[0];
+ paths.sort((a,b)=>b.value-a.value);
+ const options=[];
+ for(const tr of [true,false])for(const path of paths.filter(x=>x.mid.trinity===tr).slice(0,5)){
+  const {cfg,prefix}=path;
+  const pool=Object.keys(names).filter(id=>!boots.includes(id)&&!prefix.includes(id)&&id!==gs&&id!=='immortality'&&(id!==sea||sustain>0)&&(!tr||![ha,bf,wt,gd].includes(id)));
+  let best=-Infinity,order;
+  for(const x of pool)for(const y of pool){
+   if(x===y||needSea&&x!==sea)continue;
+   const seq=[...prefix,x,y],end=sim(cfg,seq,2);
+   const points=.7*end.score+.3*sim(cfg,seq.slice(0,5),2).score;
+   if(points>best){best=points;order=seq}
+  }
+  options.push({...path,order,pool,overall:.75*path.value+.25*best/7000});
+ }
+ options.sort((a,b)=>b.overall-a.overall);
+ const winner=options[0],{cfg,order,boot,earlyBoot,pool,mid}=winner,{emblem,talents,spell,price}=cfg;
+ const five=order.filter(id=>id!==boot);
+ const late=[...pool,'immortality'].filter(id=>!five.includes(id)).map(id=>({id,score:sim(cfg,[...five,id],2).score})).sort((a,b)=>b.score-a.score)[0].id;
  const final=sold?[...five,late]:order;
  const danger=enemy.find(n=>lock(H[n]))||enemy.find(n=>hard(H[n])&&H[n].burst>=2)||enemy.find(n=>mobile(H[n]))||enemy.find(n=>hard(H[n]));
- return {order:final,normal:order,boot,late,earlyBoot,metrics:evaluate(final),emblem,talents,spell,target,setup,danger,cc,locks,tank,kite,heavy,needSea,aa,burst,magic,sold,price,unsafe:kite>=.58||cc>=3||locks>0};
+ return {pin,removable,order:final,normal:order,boot,late,earlyBoot,metrics:sim(cfg,final,2),mid,early:sim(cfg,order.slice(0,2),0),emblem,talents,spell,target,setup,danger,cc,locks,tank,kite,heavy,needSea,aa,burst,magic,sold,price,unsafe:kite>=.58||cc>=3||locks>0};
 }
-
  const BASE='https://raw.githubusercontent.com/BellaAnasastasya/mlbb-core/main/';
 
 const loaded=await MLBBCore.load(BASE,{timeoutMs:7000,validateExtra:verify,cacheName:'argus-lab-data-v1'});
@@ -187,7 +240,7 @@ function renderTeam(t){
 let bootsSold=false;
 
 function profileChip(name){
- const h=H.get(name),suppress=name==='Kaja'||h.cc.some(x=>x.startsWith('suppress'));
+ const h=H.get(name),suppress=h.cc.some(x=>x.startsWith('suppress'));
  const response=suppress?'Tunggu suppression terpakai sebelum mendekat.':h.mobility>=3?'Tunggu dash lalu tarik dengan S1.':h.interrupt>=2?'Pancing kontrol utama sebelum memakai ulti.':h.durabilityProfile.hp>=2?'Jangan kejar terlalu lama jika backline terbuka.':'Dekati dari sisi dan simpan dash kedua untuk keluar.';
  const synergy=h.setup>=2||h.interrupt>=2?'Ikuti kontrolnya dengan S1 dan S2.':h.peel>=2?'Manfaatkan perlindungannya saat mundur.':'Serang target yang sama dari sudut berbeda.';
  return `<details class="heroline"><summary>${esc(name)} · ${esc(h.role)}</summary><div class="profile"><p><b>Kit:</b> ${esc(h.kit)}</p><p>Mobilitas ${num(h.mobility)}/3 · Burst ${num(h.burst)}/3 · CC ${esc(h.cc.join(', ')||'—')}</p><p><b>Damage:</b> ${esc((h.damageProfile.types||[]).join(', '))}</p>${name==='Argus'?'<p>S1 → S2 → basic attack. Simpan dash kedua untuk mengejar atau mundur.</p>':`<p><b>Respons Argus:</b> ${response}</p><p><b>Sinergi:</b> ${synergy}</p>`}</div></details>`;
@@ -195,25 +248,25 @@ function profileChip(name){
 function build(){
  const c=CORE,enemy=selected.enemy,ally=selected.ally,sold=bootsSold,label=id=>I[id].name;
  const r=plan(c,enemy,ally,sold),em=c.emblem.emblems[r.emblem],ts=r.talents.map(n=>c.emblem.talents[n]),sp=c.spell.spells[r.spell],m=r.metrics;
- const purpose=r.heavy?'Kikis frontline':r.kite>=.58?'Kejar target lincah':r.burst>=2?'Masuk setelah burst':'Menang duel singkat';
+ const purpose=m.trinity?'Efek hit berulang':r.heavy?'Kikis frontline':r.kite>=.58?'Kejar target lincah':r.burst>=2?'Masuk setelah burst':'Menang duel singkat';
  const explainPlay=r.heavy?'Pukul target terdekat yang aman. Geser ke belakang saat jalur terbuka.':r.kite>=.58?'Tunggu dash lawan habis. Simpan S1 kedua untuk mengejar atau keluar.':r.burst>=2?'Biarkan rekan membuka war. Masuk dari samping setelah skill utama lawan keluar.':'Cari lawan yang terpisah. Tarik dengan S1, kenakan S2 lalu lanjutkan basic attack.';
  const aim=r.setup?'Tunggu kontrol dari '+r.setup+'. ':ally.length?'Tunggu lawan memakai CC sebelum masuk. ':'';
- const spells={inspire:['Percepat tebasan saat menempel.','Aktifkan setelah S2 kena dan target masih dalam jangkauan. Hindari memakainya saat masih mengejar.'],sprint:['Kejar lawan yang menjaga jarak.','Pakai ketika lawan mulai mundur. Jangan mengejar sampai kehilangan jalur keluar.'],purify:['Lepas CC beruntun.','Pakai untuk lepas dari kontrol yang bisa dibersihkan. Hindari memakai Purify dan ulti bersamaan untuk CC yang sama.'],flicker:['Ubah sudut masuk atau mundur.','Dekati jalur belakang setelah kontrol utama lawan terpakai. Flicker tidak membebaskanmu saat terkunci.']};
+ const spells={petrify:['Stun area jarak dekat · 0,8 dtk.','Dekati '+r.pin+' dengan S1. Pakai Petrify saat kontrol S1 berakhir, sebelum target kabur. Lanjutkan S2 dan basic attack. Jangan aktifkan dari jauh.'],inspire:['Percepat tebasan saat menempel.','Aktifkan setelah S2 kena dan target masih dalam jangkauan. Hindari memakainya saat masih mengejar.'],sprint:['Kejar lawan yang menjaga jarak.','Pakai ketika lawan mulai mundur. Jangan mengejar sampai kehilangan jalur keluar.'],purify:['Lepas CC pada diri sendiri.','Pakai untuk lepas dari kontrol yang bisa dibersihkan. Hindari memakai Purify dan ulti bersamaan untuk CC yang sama.'],flicker:['Ubah sudut masuk atau mundur.','Dekati jalur belakang setelah kontrol utama lawan terpakai. Flicker tidak membebaskanmu saat terkunci.']};
  const [why,when]=spells[r.spell];
- const avoid=r.locks?'Tunggu suppression '+enemy.filter(n=>n==='Kaja'||H.get(n).cc.some(x=>x.startsWith('suppress'))).join(' / ')+' terpakai. Purify tidak menghapus suppression.':r.danger?'Jangan habiskan kedua dash sebelum '+r.danger+' memakai skill kunci.':'Jangan paksa duel panjang saat ulti cooldown.';
- const start=r.earlyBoot?'Selesaikan '+label(r.boot)+' dahulu untuk '+(r.boot==='tough-boots'?'meredam magic dan CC.':r.boot==='warrior-boots'?'menahan tekanan fisik.':'mengejar target.'):'Dahulukan '+label(r.normal[0])+' untuk '+names[r.normal[0]].toLowerCase()+', lalu selesaikan sepatu.';
- const reason={inspire:'Ada ruang untuk duel atau memukul frontline.',sprint:'Lawan punya banyak slow atau mudah lepas.',flicker:'Perlu sudut masuk yang lebih aman.',purify:'Beberapa kontrol lawan bisa dibersihkan.'};
- const pre=r.emblem==='marksman'?'Tebasan berulang':r.emblem==='fighter'?'Tahan burst awal':'Masuk cepat ke target tipis';
+ const avoid=r.locks?'Tunggu kontrol pengunci lawan terpakai sebelum masuk. Purify tidak menghapus suppression.':r.danger?'Jangan habiskan kedua dash sebelum '+r.danger+' memakai skill kunci.':'Jangan paksa duel panjang saat ulti cooldown.';
+ const start=r.earlyBoot?'Selesaikan '+label(r.boot)+' dahulu untuk '+(r.boot==='tough-boots'?'meredam magic dan CC.':r.boot==='warrior-boots'?'menahan tekanan fisik.':'mempercepat tebasan.'):'Dahulukan '+label(r.normal[0])+' untuk '+names[r.normal[0]].toLowerCase()+', lalu selesaikan sepatu.';
+ const reason={petrify:'Kunci '+r.pin+' dalam jangkauan tebasan.',inspire:'Utamakan tempo tebasan agar pasif lebih sering terpicu.',sprint:'Lawan punya banyak slow atau mudah lepas.',flicker:'Perlu sudut masuk yang lebih aman.',purify:'Ada CC yang bisa dibersihkan dari '+r.removable.join(', ')+'. Purify tidak menghapus suppression.'};
+ const trio=r.normal.slice(0,4).filter(id=>id!==r.boot);
  
- const note=r.needSea?'Sea Halberd diprioritaskan karena heal atau shield lawan.':r.unsafe?'Jangan buru-buru menjual sepatu saat lawan mudah mengunci atau menjauh.':'';
+ const note=r.needSea?'Beli Sea Halberd setelah trio utama untuk menekan heal atau shield.':r.unsafe?'Jangan buru-buru menjual sepatu saat lawan mudah mengunci atau menjauh.':'';
 
  const enemyProfiles=enemy.map(profileChip).join(''),allyProfiles=ally.map(profileChip).join('');
- const tags=[purpose,pre,...(r.needSea?['Antiheal']:[]),...(r.locks?['Suppression']:[]),...(r.cc>=3?['Banyak CC']:[])];
+ const tags=[m.trinity?'Trinity': 'Crit & tebasan',purpose,...(r.needSea?['Antiheal']:[]),...(r.locks?['Suppression']:[]),...(r.cc>=3?['Banyak CC']:[])];
  const synergy=[aim,avoid,note,...(r.target?['Prioritas jika terbuka: '+r.target+'.']:[]),'Saat ulti cooldown, ambil wave aman dan tekan turret kosong jika musuh terlihat.'].filter(Boolean);
  const explain=r.order.map((id,i)=>`<div class="why"><b>${i+1}. ${esc(label(id))} · ${r.price(id)} gold</b><span>${esc(I[id].effectSummary||({'swift-boots':'Tambah kecepatan serang dan gerak.','corrosion-scythe':'Basic attack memperlambat lawan dan meningkatkan attack speed.','demon-hunter-sword':'Bonus damage mengikuti sisa HP musuh.'})[id]||names[id])}</span></div>`).join('');
  const advice=sold?'Ganti '+label(r.boot)+' dengan '+label(r.late)+'. '+(r.unsafe?'Pertahankan sepatu jika sulit mengejar atau menghindari CC.':'Jual saat posisi aman dan gold cukup.'):start;
- const model=`<details><summary>Simulasi pasif &amp; ultimate</summary><div class="micro"><p>Crit ≈ ${Math.round(m.crit*100)}% · Kontak ${m.time.toFixed(1)} dari 4 dtk · ≈ ${m.hits.toFixed(1)} basic · ≈ ${m.slashes.toFixed(1)} Demonic Slash.</p><p>Pakai ulti saat sudah menempel. Ulti otomatis saat damage fatal tidak memicu ledakan awal.</p><div class="tip">Estimasi satu target jika S2 kena. Bonus spell dan ledakan ulti tidak dihitung. Stat kosong Swift Boots, Corrosion Scythe dan Demon Hunter Sword menggunakan referensi lokal.</div></div></details>`;
- byId('result').innerHTML=`<div class="row-title"><b>Build Item</b><button id="bootsToggle" class="linkbtn" type="button" >${bootsSold?'Pakai sepatu':'Jual sepatu'}</button></div><div class="chips">${tags.map(t=>`<span class="pill">${esc(t)}</span>`).join('')}</div><div class="itemgrid">${r.order.map((id,ix)=>`<div class="item ${id===r.normal.find(x=>x!==r.boot)?"must":""}"><span class="num">${ix+1}</span>${face(I[id].imgs,I[id].name)}<b>${esc(I[id].name)}</b><small>${esc(I[id].desc)}</small></div>`).join('')}</div><div class="micro"><b>Emblem:</b> ${esc(em.name)} · ${ts.map(t=>`<b style="color:var(--gold)">${esc(t.name)}</b>`).join(' / ')}</div><div class="profile" style="display:flex;align-items:center;gap:10px">${face(urls(sp),sp.name)}<div><b>Battle Spell: ${esc(sp.name)}</b><p>${esc(why)}</p><details><summary>Baca lengkap</summary><p>${esc(reason[r.spell])} CD dasar ${sp.cooldownSec} detik.</p><p><b>Timing:</b> ${esc(when)}</p>${ts.map(t=>`<p><b>${esc(t.name)}</b> · ${esc(t.effect)}</p>`).join('')}</details></div></div><div class="micro" style="margin-top:8px"><b>${esc(advice)}</b><br>${esc(aim+explainPlay)}<br><b>Hindari:</b> ${esc(avoid)}</div>${model}<details><summary>Kenapa pilih item ini?</summary>${explain}</details><details><summary>Analisis hero (${selected.enemy.length} musuh + ${selected.ally.length} teman)</summary><div class="tiny-head">Musuh</div>${enemyProfiles||'<div class="tip">Belum ada hero.</div>'}<div class="tiny-head">Teman</div>${allyProfiles||'<div class="tip">Belum ada hero.</div>'}<div class="tip">Skor adalah perkiraan taktis, bukan pembacaan item musuh.</div></details><details><summary>Synergy & counter draft</summary>${synergy.map(x=>`<div class="why">${esc(x)}</div>`).join('')||'Belum ada interaksi khusus.'}</details>`;
+ const model=`<details><summary>Simulasi pasif &amp; ultimate</summary><div class="micro"><p>Crit ≈ ${Math.round(m.crit*100)}% · Kontak ${m.time.toFixed(1)} dari 4 dtk · ≈ ${m.hits.toFixed(1)} basic · ≈ ${m.slashes.toFixed(1)} Demonic Slash · heal pasif ≈ ${Math.round(m.heal)} HP sebelum batas HP.</p><p>Pakai ulti saat sudah menempel. Ulti otomatis saat damage fatal tidak memicu ledakan awal.</p><div class="tip">Estimasi satu target jika S2 kena. Bonus spell, waktu kontak, armor, HP dan antiheal adalah estimasi. Ledakan dan pemulihan akhir ulti tidak dihitung. Trinity mengasumsikan crit bawaan tetap aktif. Stat kosong Golden Staff, Swift Boots, Corrosion Scythe dan Demon Hunter Sword memakai referensi lokal.</div></div></details>`;
+ byId('result').innerHTML=`<div class="row-title"><b>Build Item</b><button id="bootsToggle" class="linkbtn" type="button" >${bootsSold?'Pakai sepatu':'Jual sepatu'}</button></div><div class="chips">${tags.map(t=>`<span class="pill">${esc(t)}</span>`).join('')}</div><div class="itemgrid">${r.order.map((id,ix)=>`<div class="item ${trio.includes(id)?"must":""}"><span class="num">${ix+1}</span>${face(I[id].imgs,I[id].name)}<b>${esc(I[id].name)}</b><small>${esc(I[id].desc)}</small></div>`).join('')}</div><div class="micro"><b>Emblem:</b> ${esc(em.name)} · ${ts.map(t=>`<b style="color:var(--gold)">${esc(t.name)}</b>`).join(' / ')}</div><div class="profile" style="display:flex;align-items:center;gap:10px">${face(urls(sp),sp.name)}<div><b>Battle Spell: ${esc(sp.name)}</b><p>${esc(why)}</p><details><summary>Baca lengkap</summary><p>${esc(reason[r.spell])} CD dasar ${sp.cooldownSec} detik.</p><p><b>Timing:</b> ${esc(when)}</p>${ts.map(t=>`<p><b>${esc(t.name)}</b> · ${esc(t.effect)}</p>`).join('')}</details></div></div><div class="micro" style="margin-top:8px"><b>${esc(advice)}</b><br>${esc(aim+explainPlay)}<br><b>Hindari:</b> ${esc(avoid)}</div><details><summary>Urutan early → mid → late</summary><div class="micro"><p><b>Early</b> · ${esc(r.normal.slice(0,2).map(label).join(' → '))}. S2 lalu tebas, simpan dash untuk keluar. Potensi heal pasif ≈ ${Math.round(r.early.heal)} HP per 3 dtk.</p><p><b>Mid</b> · ${esc(trio.map(label).join(' → '))}. ${m.trinity?'Utamakan hit berulang ke target tebal. Golden Staff mengubah crit tambahan menjadi kecepatan serang.':'Manfaatkan crit untuk menambah tebasan dan heal. Tunggu S2 mengenai hero sebelum duel panjang.'}</p><p><b>Late</b> · ${esc(r.normal.slice(4).map(label).join(' → '))}. ${esc(note||'Masuk setelah target memakai skill kabur.')}</p></div></details>${model}<details><summary>Kenapa pilih item ini?</summary>${explain}</details><details><summary>Analisis hero (${selected.enemy.length} musuh + ${selected.ally.length} teman)</summary><div class="tiny-head">Musuh</div>${enemyProfiles||'<div class="tip">Belum ada hero.</div>'}<div class="tiny-head">Teman</div>${allyProfiles||'<div class="tip">Belum ada hero.</div>'}<div class="tip">Skor adalah perkiraan taktis, bukan pembacaan item musuh.</div></details><details><summary>Synergy & counter draft</summary>${synergy.map(x=>`<div class="why">${esc(x)}</div>`).join('')||'Belum ada interaksi khusus.'}</details>`;
  byId('bootsToggle').onclick=()=>{bootsSold=!bootsSold;build(false);};
  return r;
 }

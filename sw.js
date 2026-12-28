@@ -1,7 +1,7 @@
-const CACHE='argus-lab-shell-v3';
+const CACHE='argus-lab-shell-v5';
 const ART='argus-lab-art-v3';
 const DATA='argus-lab-data-v1';
-const SHELL=['./index.html','./database-loader.js?v=3','./manifest.webmanifest'];
+const SHELL=['./index.html','./database-loader.js?v=5','./manifest.webmanifest'];
 const ICONS=['./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
